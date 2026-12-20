@@ -1,5 +1,7 @@
 # note記事
 
+**noteアカウント:** [note-account.md](./note-account.md) → https://note.com/echo_tonari2026
+
 **note下書き（推奨）:** [note-draft.md](./note-draft.md)
 
 **投稿パッケージ（チェックリスト・タイトル案付き）:** [NOTE_ARTICLE_PUBLISH.md](./NOTE_ARTICLE_PUBLISH.md)

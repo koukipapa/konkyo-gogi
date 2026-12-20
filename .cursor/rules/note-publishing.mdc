@@ -6,6 +6,13 @@ alwaysApply: true
 
 # note 記事化の運用
 
+## note アカウント
+
+- プロフィール: https://note.com/echo_tonari2026（こうきパパ@小さなアイデア工房）
+- KonkyoGogi 系はマガジン **個人開発・アプリ実装録** を第一候補
+- タイトルは既存記事に合わせ **`【個人開発】`** を先頭につける案を優先
+- 詳細: `docs/note/note-account.md`
+
 ## 素材の場所
 
 - 下書き正本: `docs/note/note-draft.md`
