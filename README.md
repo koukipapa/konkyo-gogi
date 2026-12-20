@@ -1,5 +1,7 @@
 # 根拠合議（KonkyoGogi）
 
+**GitHub:** https://github.com/koukipapa/konkyo-gogi（public）
+
 個人利用向けの企画合議パイプライン。資料とお題から根拠ID付きの合議→判断JSON→6枚PPTXを生成します。  
 会社の Gemini Enterprise 用システムプロンプトは `gemini-enterprise/` に正本と同期しています。
 
@@ -27,6 +29,9 @@ konkyo-gogi run --provider vertex
 ```
 
 ## ドキュメント
+
+- [一覧（DOCUMENT_INDEX）](docs/DOCUMENT_INDEX.md)
+- Cursor Canvas: `canvases/konkyo-gogi-docs-hub.canvas.tsx`（チャット右で文書ハブ）
 
 - [業務要件定義](docs/BRD.md)
 - [システム要件定義](docs/SRS.md)
