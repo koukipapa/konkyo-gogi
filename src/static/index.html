@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>根拠合議 KonkyoGogi — ローカル</title>
+  <style>
+    :root { font-family: system-ui, sans-serif; color: #1a1a1a; background: #f6f4ef; }
+    body { max-width: 720px; margin: 2rem auto; padding: 0 1rem; }
+    h1 { font-size: 1.35rem; }
+    .card { background: #fff; border-radius: 12px; padding: 1.25rem; margin: 1rem 0; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+    button { background: #1a1a1a; color: #fff; border: none; border-radius: 8px; padding: .65rem 1.1rem; margin: .25rem .35rem .25rem 0; cursor: pointer; font-size: 1rem; }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    button.secondary { background: #555; }
+    #status { font-weight: 600; }
+    .err { color: #b00020; }
+  table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+    td, th { text-align: left; padding: .4rem; border-bottom: 1px solid #eee; }
+    a { color: #1565c0; }
+    label { display: block; margin: .5rem 0 .2rem; font-size: .9rem; }
+    select { padding: .4rem; }
+  </style>
+</head>
+<body>
+  <h1>根拠合議 KonkyoGogi</h1>
+  <p>個人専用・<strong>127.0.0.1 のみ</strong>。タブを閉じてもサーバーは動き続けます。</p>
+
+  <div class="card">
+    <p id="status">読み込み中…</p>
+    <label>プロバイダ</label>
+    <select id="provider">
+      <option value="mock" selected>mock（API不要）</option>
+      <option value="vertex">vertex（GCP）</option>
+    </select>
+    <label><input type="checkbox" id="review" /> 08 プレゼン審査まで</label>
+    <div style="margin-top: .75rem;">
+      <button id="runBtn">合議を実行</button>
+      <button class="secondary" id="refreshBtn">履歴更新</button>
+    </div>
+    <p id="err" class="err"></p>
+  </div>
+
+  <div class="card">
+    <h2 style="font-size:1rem;margin:0 0 .75rem;">実行履歴</h2>
+    <table>
+      <thead><tr><th>run</th><th>verdict</th><th>PPTX</th></tr></thead>
+      <tbody id="runs"></tbody>
+    </table>
+  </div>
+
+  <script>
+    const statusEl = document.getElementById('status');
+    const errEl = document.getElementById('err');
+    const runBtn = document.getElementById('runBtn');
+
+    async function pollStatus() {
+      const r = await fetch('/api/status');
+      const j = await r.json();
+      statusEl.textContent = j.message || j.status;
+      if (j.error) errEl.textContent = j.error;
+      runBtn.disabled = j.status === 'running';
+      if (j.status === 'running') setTimeout(pollStatus, 800);
+      else if (j.status === 'done') loadRuns();
+    }
+
+    async function loadRuns() {
+      const r = await fetch('/api/runs');
+      const j = await r.json();
+      const tb = document.getElementById('runs');
+      tb.innerHTML = '';
+      for (const row of j.runs) {
+        const tr = document.createElement('tr');
+        const pptx = row.has_pptx
+          ? `<a href="/files/${row.run_id}/proposal.pptx">DL</a>`
+          : '—';
+        tr.innerHTML = `<td><code>${row.run_id}</code></td><td>${row.verdict || '—'}</td><td>${pptx}</td>`;
+        tb.appendChild(tr);
+      }
+    }
+
+    runBtn.onclick = async () => {
+      errEl.textContent = '';
+      runBtn.disabled = true;
+      statusEl.textContent = '開始…';
+      const body = {
+        provider: document.getElementById('provider').value,
+        debate_rounds: 2,
+        with_review: document.getElementById('review').checked,
+      };
+      try {
+        const r = await fetch('/api/run', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        const j = await r.json();
+        if (!r.ok) throw new Error(j.detail || r.statusText);
+        statusEl.textContent = '完了: ' + j.run_id;
+        await loadRuns();
+      } catch (e) {
+        errEl.textContent = String(e.message || e);
+        statusEl.textContent = 'エラー';
+      }
+      pollStatus();
+    };
+
+    document.getElementById('refreshBtn').onclick = loadRuns;
+    pollStatus();
+    loadRuns();
+  </script>
+</body>
+</html>

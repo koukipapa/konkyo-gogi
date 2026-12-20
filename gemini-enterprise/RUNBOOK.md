@@ -1,11 +1,19 @@
 # 根拠合議 KonkyoGogi — 個人 CLI + 会社9体 運用（v1.0）
 
-## 自宅（15分・モック確認）
+## ローカル常駐（おすすめ）
 
 ```bash
-cd konkyo-gogi && source .venv/bin/activate
-konkyo-gogi run --mock                    # 討論2R + decision + pptx
-konkyo-gogi run --mock --with-review      # 上記 + 08レビュー
+pip install -e ".[server]"
+konkyo-gogi serve --open    # http://127.0.0.1:18765
+```
+
+ブラウザから「合議を実行」。ターミナルを開いたまま常駐。
+
+## 自宅（CLI）
+
+```bash
+konkyo-gogi run --mock
+konkyo-gogi run --mock --with-review
 ```
 
 成果物: `output/<run_id>/proposal.pptx`, `packet/HANDOFF.md`

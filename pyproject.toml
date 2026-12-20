@@ -1,6 +1,6 @@
 [project]
 name = "konkyo-gogi"
-version = "1.0.0"
+version = "1.1.0"
 description = "根拠合議 KonkyoGogi — personal planning deliberation pipeline"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -17,6 +17,10 @@ vertex = [
 dev = [
   "pytest>=8.0",
   "pytest-asyncio>=0.24",
+]
+server = [
+  "fastapi>=0.115",
+  "uvicorn[standard]>=0.32",
 ]
 
 [project.scripts]

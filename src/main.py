@@ -5,10 +5,10 @@ import asyncio
 from pathlib import Path
 
 from src.config import GEMINI_DIR, INPUT_DIR, OUTPUT_DIR, PROMPTS_DIR
-from src.ingest import parse_theme_md, read_sources
 from src.llm_client import build_client
-from src.pipeline import run_pipeline, run_ppt_review, run_reconcile, write_packet
-from src.pptx_builder import build_pptx
+from src.local_app import DEFAULT_PORT, HOST_BIND, run_server
+from src.pipeline import run_ppt_review, run_reconcile, write_packet
+from src.run_job import execute_run
 from src.state_io import load_revised_slides_text, load_run_state, save_run_state
 
 
@@ -95,34 +95,17 @@ def _resolve_run_dir(args: argparse.Namespace) -> Path:
 async def _run(args: argparse.Namespace) -> None:
     theme_path = Path(args.theme) if args.theme else INPUT_DIR / "theme.md"
     sources_dir = Path(args.sources) if args.sources else INPUT_DIR / "sources"
-    theme = parse_theme_md(theme_path)
-    source_text = read_sources(sources_dir)
-    if theme.outline and not source_text:
-        source_text = f"（骨子のみ）\n{theme.outline}"
-
-    client = build_client(_resolve_provider(args))
-    from schemas.state import new_run_id
-
-    run_dir = OUTPUT_DIR / (args.run_id or new_run_id())
-
-    state = await run_pipeline(
-        client=client,
-        theme=theme,
-        source_text=source_text,
-        out_dir=run_dir,
+    run_dir, _run_id = await execute_run(
+        provider=_resolve_provider(args),
+        run_id=args.run_id,
         debate_rounds=args.debate_rounds,
         with_review=args.with_review,
+        theme_path=theme_path,
+        sources_dir=sources_dir,
     )
-    state.run_id = run_dir.name
-    state.meta.provider = _resolve_provider(args)
+    from src.state_io import load_run_state
 
-    if state.slide_deck:
-        build_pptx(state.slide_deck, run_dir / "proposal.pptx")
-
-    write_packet(state, run_dir / "packet")
-    save_run_state(state, run_dir)
-
-    print_path(run_dir, state)
+    print_path(run_dir, load_run_state(run_dir))
 
 
 async def _review(args: argparse.Namespace) -> None:
@@ -191,6 +174,16 @@ def main() -> None:
 
     sub.add_parser("sync-gemini", help="Copy prompts to gemini-enterprise/agents/")
 
+    serve_p = sub.add_parser("serve", help="ローカル常駐UI（127.0.0.1 のみ）")
+    serve_p.add_argument("--port", type=int, default=DEFAULT_PORT)
+    serve_p.add_argument(
+        "--host",
+        type=str,
+        default=HOST_BIND,
+        help="通常は変更しない（LAN公開しない）",
+    )
+    serve_p.add_argument("--open", action="store_true", help="ブラウザを開く")
+
     args = parser.parse_args()
     if args.cmd == "sync-gemini":
         sync_gemini_prompts()
@@ -203,6 +196,16 @@ def main() -> None:
         return
     if args.cmd == "reconcile":
         asyncio.run(_reconcile(args))
+        return
+    if args.cmd == "serve":
+        if args.host not in ("127.0.0.1", "localhost"):
+            raise SystemExit("個人専用のため host は 127.0.0.1 のみ推奨です")
+        if args.open:
+            import webbrowser
+
+            webbrowser.open(f"http://{args.host}:{args.port}/")
+        print(f"KonkyoGogi local UI: http://{args.host}:{args.port}/ （Ctrl+C で停止）")
+        run_server(host=args.host, port=args.port)
         return
 
 

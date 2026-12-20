@@ -11,7 +11,14 @@
 cd /Users/apple/Projects/konkyo-gogi
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -e ".[dev]"
+pip install -e ".[dev,server]"
+```
+
+## ローカル常駐アプリ（個人専用）
+
+```bash
+konkyo-gogi serve --open
+# → http://127.0.0.1:18765/ （ターミナルを開いたまま常駐）
 ```
 
 ## 実行（モックLLMでE2E・v1.0）
