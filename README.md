@@ -1,0 +1,43 @@
+# 根拠合議（KonkyoGogi）
+
+個人利用向けの企画合議パイプライン。資料とお題から根拠ID付きの合議→判断JSON→6枚PPTXを生成します。  
+会社の Gemini Enterprise 用システムプロンプトは `gemini-enterprise/` に正本と同期しています。
+
+## セットアップ
+
+```bash
+cd /Users/apple/Projects/konkyo-gogi
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+```
+
+## 実行（モックLLMでE2E）
+
+```bash
+konkyo-gogi run --mock
+```
+
+## 実行（Vertex Gemini）
+
+```bash
+export GOOGLE_CLOUD_PROJECT=your-project
+export GOOGLE_CLOUD_LOCATION=asia-northeast1
+konkyo-gogi run --provider vertex
+```
+
+## ドキュメント
+
+- [業務要件定義](docs/BRD.md)
+- [システム要件定義](docs/SRS.md)
+- [note下書き](docs/note/article-draft.md)
+- [UAT](docs/note/uat/UAT.md)
+
+## 入力
+
+- `input/theme.md` … お題・制約
+- `input/sources/` … PDF / MD / TXT / CSV
+
+## 出力
+
+`output/<run_id>/state.json`, `decision.json`, `proposal.pptx`

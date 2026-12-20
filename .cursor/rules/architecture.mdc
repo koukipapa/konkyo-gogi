@@ -1,0 +1,9 @@
+---
+description: KonkyoGogi architecture rules
+globs: ["**/*.py", "prompts/**", "schemas/**"]
+---
+- prompts/ is the single source of truth; sync to gemini-enterprise via sync-gemini
+- max debate rounds: 2 (v1 pipeline uses 1)
+- independent drafts 02-04 must run in parallel without cross-read
+- deep model only for 04_risk and 06_judge
+- no secrets in git; personal data only in input/ for home use

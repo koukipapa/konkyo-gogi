@@ -1,0 +1,1 @@
+"""KonkyoGogi application package."""
