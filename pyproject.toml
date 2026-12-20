@@ -1,6 +1,6 @@
 [project]
 name = "konkyo-gogi"
-version = "0.1.0"
+version = "1.0.0"
 description = "根拠合議 KonkyoGogi — personal planning deliberation pipeline"
 readme = "README.md"
 requires-python = ">=3.11"

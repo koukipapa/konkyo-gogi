@@ -29,8 +29,11 @@
 
 ## 4. CLI
 ```bash
-konkyo-gogi run --mock
+konkyo-gogi run --mock --debate-rounds 2
+konkyo-gogi run --mock --with-review
 konkyo-gogi run --provider vertex
+konkyo-gogi review --run-id <id> --mock
+konkyo-gogi reconcile --run-id <id> --mock
 konkyo-gogi sync-gemini
 ```
 

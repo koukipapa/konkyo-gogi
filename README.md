@@ -14,10 +14,13 @@ source .venv/bin/activate
 pip install -e ".[dev]"
 ```
 
-## 実行（モックLLMでE2E）
+## 実行（モックLLMでE2E・v1.0）
 
 ```bash
-konkyo-gogi run --mock
+konkyo-gogi run --mock                  # 討論2R + PPTX（既定）
+konkyo-gogi run --mock --with-review    # + 08 プレゼン審査
+konkyo-gogi review --mock --run-id <run_id>
+konkyo-gogi reconcile --mock --run-id <run_id>
 ```
 
 ## 実行（Vertex Gemini）
@@ -46,4 +49,6 @@ konkyo-gogi run --provider vertex
 
 ## 出力
 
-`output/<run_id>/state.json`, `decision.json`, `proposal.pptx`
+`output/<run_id>/state.json`, `decision.json`, `proposal.pptx`, `packet/`
+
+運用手順: [gemini-enterprise/RUNBOOK.md](gemini-enterprise/RUNBOOK.md)

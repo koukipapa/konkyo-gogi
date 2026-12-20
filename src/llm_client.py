@@ -75,15 +75,45 @@ class MockLLMClient(LLMClient):
               "cited_evidence_ids": ["E02", "E03"],
               "missing_info": ["撤退ラインの数値合意"],
           }
-      elif step == "05_debate" or "レビュー" in system:
+      elif step.startswith("05_debate") or ("05" in step and "debate" in step):
+          if step.endswith("r2"):
+              payload = {
+                  "critiques": [
+                      {
+                          "from_role": "risk_auditor",
+                          "target_role": "proponent",
+                          "argument_text": "R2: 撤退ラインの数値が次アクションに未リンク。",
+                          "acknowledged_point": "R1の差別化指摘は反映余地あり。",
+                          "challenge_point": "kill criteria と success_metric を対応付けること。",
+                      }
+                  ]
+              }
+          else:
+              payload = {
+                  "critiques": [
+                      {
+                          "from_role": "customer",
+                          "target_role": "proponent",
+                          "argument_text": "無料代替に対する差別化が弱い。",
+                          "acknowledged_point": "小規模実証先行は妥当。",
+                          "challenge_point": "E03のみでは選好を証明できない。",
+                      }
+                  ]
+              }
+      elif step == "08_review" or "プレゼン資料レビュー" in system:
           payload = {
-              "critiques": [
+              "reviews": [
+                  {"slide_num": 1, "severity": "ok", "comment": "verdictと一致"},
+                  {"slide_num": 4, "severity": "warn", "comment": "kill criteriaをもう1 bullet追加推奨"},
+              ]
+          }
+      elif step == "09_reconcile" or "会議後" in system:
+          payload = {
+              "issues": [
                   {
-                      "from_role": "customer",
-                      "target_role": "proponent",
-                      "argument_text": "無料代替に対する差別化が弱い。",
-                      "acknowledged_point": "小規模実証先行は妥当。",
-                      "challenge_point": "E03のみでは選好を証明できない。",
+                      "kind": "wording",
+                      "slide_num": 1,
+                      "detail": "mock: 会議で強調した表現がdecision.summaryと微差",
                   }
               ]
           }

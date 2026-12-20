@@ -4,11 +4,12 @@ import argparse
 import asyncio
 from pathlib import Path
 
-from src.config import GEMINI_DIR, INPUT_DIR, OUTPUT_DIR, PROMPTS_DIR, ROOT
+from src.config import GEMINI_DIR, INPUT_DIR, OUTPUT_DIR, PROMPTS_DIR
 from src.ingest import parse_theme_md, read_sources
 from src.llm_client import build_client
-from src.pipeline import run_pipeline, write_packet
+from src.pipeline import run_pipeline, run_ppt_review, run_reconcile, write_packet
 from src.pptx_builder import build_pptx
+from src.state_io import load_revised_slides_text, load_run_state, save_run_state
 
 
 def sync_gemini_prompts() -> None:
@@ -59,7 +60,7 @@ def export_prompt_bundle() -> Path:
         "各セクションを対応するエージェントの「システム指示」に1本ずつ貼り付けてください。",
         "命名一覧: gemini-enterprise/AGENT_NAMING.md",
         "",
-        "標準順序: 01 → 02,03,04（別チャット・並列）→ 05 → 06 → 07 （08,09は任意）",
+        "標準順序: 01 → 02,03,04（別チャット・並列）→ 05（最大2R）→ 06 → 07 （08,09は任意）",
         "",
     ]
     for num, display, filename, note in bundle_specs:
@@ -77,6 +78,20 @@ def export_prompt_bundle() -> Path:
     return out
 
 
+def _resolve_provider(args: argparse.Namespace) -> str:
+    if getattr(args, "mock", False):
+        return "mock"
+    if args.provider:
+        return args.provider
+    return "vertex"
+
+
+def _resolve_run_dir(args: argparse.Namespace) -> Path:
+    if not args.run_id:
+        raise SystemExit("--run-id は必須です（output/ 以下のフォルダ名）")
+    return OUTPUT_DIR / args.run_id
+
+
 async def _run(args: argparse.Namespace) -> None:
     theme_path = Path(args.theme) if args.theme else INPUT_DIR / "theme.md"
     sources_dir = Path(args.sources) if args.sources else INPUT_DIR / "sources"
@@ -85,45 +100,94 @@ async def _run(args: argparse.Namespace) -> None:
     if theme.outline and not source_text:
         source_text = f"（骨子のみ）\n{theme.outline}"
 
-    client = build_client(args.provider)
-    run_dir = OUTPUT_DIR / (args.run_id or "")
-    if not args.run_id:
-        from schemas.state import new_run_id
+    client = build_client(_resolve_provider(args))
+    from schemas.state import new_run_id
 
-        run_dir = OUTPUT_DIR / new_run_id()
+    run_dir = OUTPUT_DIR / (args.run_id or new_run_id())
 
     state = await run_pipeline(
         client=client,
         theme=theme,
         source_text=source_text,
         out_dir=run_dir,
+        debate_rounds=args.debate_rounds,
+        with_review=args.with_review,
     )
-    state.meta.provider = args.provider
+    state.run_id = run_dir.name
+    state.meta.provider = _resolve_provider(args)
 
     if state.slide_deck:
-        pptx_path = run_dir / "proposal.pptx"
-        build_pptx(state.slide_deck, pptx_path)
+        build_pptx(state.slide_deck, run_dir / "proposal.pptx")
 
-    packet_dir = run_dir / "packet"
-    write_packet(state, packet_dir)
+    write_packet(state, run_dir / "packet")
+    save_run_state(state, run_dir)
 
-    (run_dir / "state.json").write_text(
-        state.model_dump_json(indent=2, ensure_ascii=False),
-        encoding="utf-8",
-    )
+    print_path(run_dir, state)
+
+
+async def _review(args: argparse.Namespace) -> None:
+    run_dir = _resolve_run_dir(args)
+    state = load_run_state(run_dir)
+    client = build_client(_resolve_provider(args))
+    state = await run_ppt_review(client=client, state=state)
+    state.meta.provider = _resolve_provider(args)
+    state.meta.llm_calls = client.usage.calls
+    state.meta.estimated_cost_usd = round(client.usage.estimated_cost_usd, 6)
+    save_run_state(state, run_dir)
+    write_packet(state, run_dir / "packet")
+    print(f"Review saved: {run_dir / 'ppt_review.json'}")
+
+
+async def _reconcile(args: argparse.Namespace) -> None:
+    run_dir = _resolve_run_dir(args)
+    state = load_run_state(run_dir)
+    revised_path = Path(args.revised_slides) if args.revised_slides else None
+    revised_text = load_revised_slides_text(revised_path, state)
+    client = build_client(_resolve_provider(args))
+    state = await run_reconcile(client=client, state=state, revised_slides_text=revised_text)
+    state.meta.provider = _resolve_provider(args)
+    state.meta.llm_calls = client.usage.calls
+    state.meta.estimated_cost_usd = round(client.usage.estimated_cost_usd, 6)
+    save_run_state(state, run_dir)
+    write_packet(state, run_dir / "packet")
+    print(f"Reconcile saved: {run_dir / 'reconcile.json'}")
+
+
+def print_path(run_dir: Path, state) -> None:
     print(f"Done: {run_dir}")
+    print(f"  debate_rounds: {len(state.debate_rounds)}")
+    if state.ppt_review:
+        print(f"  ppt_review.json: {len(state.ppt_review.reviews)} items")
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(prog="konkyo-gogi", description="根拠合議 KonkyoGogi")
+    parser = argparse.ArgumentParser(prog="konkyo-gogi", description="根拠合議 KonkyoGogi v1.0 — 個人専用")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
-    run_p = sub.add_parser("run", help="Run full pipeline")
+    run_p = sub.add_parser("run", help="01〜07 パイプライン（討論2R既定・--with-reviewで08）")
     run_p.add_argument("--mock", action="store_true", help="Use mock LLM")
     run_p.add_argument("--provider", choices=["mock", "vertex"], default=None)
     run_p.add_argument("--theme", type=str, default=None)
     run_p.add_argument("--sources", type=str, default=None)
     run_p.add_argument("--run-id", type=str, default=None)
+    run_p.add_argument("--debate-rounds", type=int, choices=[1, 2], default=2)
+    run_p.add_argument("--with-review", action="store_true", help="Run step 08 after slides")
+
+    rev_p = sub.add_parser("review", help="08 プレゼン審査（既存 run）")
+    rev_p.add_argument("--run-id", type=str, required=True)
+    rev_p.add_argument("--mock", action="store_true")
+    rev_p.add_argument("--provider", choices=["mock", "vertex"], default=None)
+
+    rec_p = sub.add_parser("reconcile", help="09 会議後整合（既存 run）")
+    rec_p.add_argument("--run-id", type=str, required=True)
+    rec_p.add_argument(
+        "--revised-slides",
+        type=str,
+        default=None,
+        help="修正後スライド .txt / .json（省略時は slides.json）",
+    )
+    rec_p.add_argument("--mock", action="store_true")
+    rec_p.add_argument("--provider", choices=["mock", "vertex"], default=None)
 
     sub.add_parser("sync-gemini", help="Copy prompts to gemini-enterprise/agents/")
 
@@ -132,11 +196,13 @@ def main() -> None:
         sync_gemini_prompts()
         return
     if args.cmd == "run":
-        if args.provider is None:
-            args.provider = "mock" if args.mock else "vertex"
-        if args.mock:
-            args.provider = "mock"
         asyncio.run(_run(args))
+        return
+    if args.cmd == "review":
+        asyncio.run(_review(args))
+        return
+    if args.cmd == "reconcile":
+        asyncio.run(_reconcile(args))
         return
 
 

@@ -13,6 +13,8 @@ from schemas.state import (
     DecisionState,
     Evidence,
     IndependentDraft,
+    PptReviewReport,
+    ReconcileReport,
     SlideDeck,
     Theme,
 )
@@ -20,6 +22,7 @@ from src.config import MEMORY_PATH, MODELS
 from src.json_util import extract_json
 from src.llm_client import LLMClient
 from src.prompt_loader import load_prompt
+from src.state_io import save_run_state
 
 
 def _user_block(theme: Theme, evidences: list[Evidence], extra: str = "") -> str:
@@ -33,23 +36,57 @@ def _user_block(theme: Theme, evidences: list[Evidence], extra: str = "") -> str
     )
 
 
+async def _debate_round(
+    *,
+    client: LLMClient,
+    theme: Theme,
+    evidences: list[Evidence],
+    drafts_json: str,
+    round_num: int,
+    prior_rounds: list[DebateRound],
+) -> DebateRound:
+    critiques: list[Critique] = []
+    prior = ""
+    if prior_rounds:
+        prior = json.dumps([r.model_dump() for r in prior_rounds], ensure_ascii=False)
+    for role in ("proponent", "customer", "risk_auditor"):
+        system = load_prompt("05_debate_review.md", role=role)
+        extra = f"【凍結ドラフト】\n{drafts_json}\n\n【ラウンド】\n{round_num}/2\n"
+        if prior:
+            extra += f"【前ラウンドの討論】\n{prior}\n"
+        user = _user_block(theme, evidences, extra=extra)
+        raw = await client.complete(
+            system=system,
+            user=user,
+            model=MODELS.standard,
+            step=f"05_debate_r{round_num}",
+        )
+        payload = extract_json(raw)
+        for c in payload.get("critiques", []):
+            critiques.append(Critique.model_validate(c))
+    return DebateRound(round_num=round_num, critiques=critiques)
+
+
 async def run_pipeline(
     *,
     client: LLMClient,
     theme: Theme,
     source_text: str,
     out_dir: Path,
+    debate_rounds: int | None = None,
+    with_review: bool = False,
 ) -> DecisionState:
+    max_rounds = debate_rounds if debate_rounds is not None else MODELS.max_debate_rounds
+    max_rounds = min(max(1, max_rounds), 2)
+
     state = DecisionState(theme=theme)
 
-    # 01 evidence
     sys01 = load_prompt("01_evidence_extractor.md")
     user01 = f"【資料】\n{source_text[:120_000]}\n\n【テーマ】\n{theme.question}"
     raw01 = await client.complete(system=sys01, user=user01, model=MODELS.quick, step="01_evidence")
     data01 = extract_json(raw01)
     state.evidences = TypeAdapter(list[Evidence]).validate_python(data01.get("evidences", data01))
 
-    # 02-04 parallel independent drafts
     async def draft(prompt_file: str, model: str, step: str) -> IndependentDraft:
         system = load_prompt(prompt_file)
         user = _user_block(theme, state.evidences)
@@ -62,26 +99,22 @@ async def run_pipeline(
         draft("04_risk_auditor.md", MODELS.deep, "04_risk"),
     )
     state.independent_drafts = list(drafts)
-
-    # 05 debate (1 round: each role critiques others)
-    critiques: list[Critique] = []
     drafts_json = json.dumps([d.model_dump() for d in state.independent_drafts], ensure_ascii=False)
-    for role in ("proponent", "customer", "risk_auditor"):
-        system = load_prompt("05_debate_review.md", role=role)
-        user = _user_block(
-            theme,
-            state.evidences,
-            extra=f"【凍結ドラフト】\n{drafts_json}\n",
-        )
-        raw = await client.complete(
-            system=system, user=user, model=MODELS.standard, step="05_debate"
-        )
-        payload = extract_json(raw)
-        for c in payload.get("critiques", []):
-            critiques.append(Critique.model_validate(c))
-    state.debate_rounds = [DebateRound(round_num=1, critiques=critiques)]
 
-    # 06 judge
+    debate_list: list[DebateRound] = []
+    for r in range(1, max_rounds + 1):
+        debate_list.append(
+            await _debate_round(
+                client=client,
+                theme=theme,
+                evidences=state.evidences,
+                drafts_json=drafts_json,
+                round_num=r,
+                prior_rounds=debate_list,
+            )
+        )
+    state.debate_rounds = debate_list
+
     memory = MEMORY_PATH.read_text(encoding="utf-8") if MEMORY_PATH.exists() else ""
     sys06 = load_prompt("06_judge.md")
     user06 = _user_block(
@@ -96,14 +129,15 @@ async def run_pipeline(
     raw06 = await client.complete(system=sys06, user=user06, model=MODELS.deep, step="06_judge")
     state.decision = Decision.model_validate(extract_json(raw06))
 
-    # 07 slides
     sys07 = load_prompt("07_slide_mapper.md")
     user07 = f"【decision】\n{json.dumps(state.decision.model_dump(), ensure_ascii=False)}"
     raw07 = await client.complete(system=sys07, user=user07, model=MODELS.quick, step="07_slides")
     slide_raw = extract_json(raw07)
     state.slide_deck = SlideDeck.model_validate(slide_raw)
 
-  # meta
+    if with_review:
+        state = await run_ppt_review(client=client, state=state)
+
     state.meta.llm_calls = client.usage.calls
     state.meta.estimated_cost_usd = round(client.usage.estimated_cost_usd, 6)
     state.meta.temperature = MODELS.temperature
@@ -114,20 +148,39 @@ async def run_pipeline(
     }
 
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "state.json").write_text(
-        state.model_dump_json(indent=2, ensure_ascii=False),
-        encoding="utf-8",
-    )
-    (out_dir / "decision.json").write_text(
-        state.decision.model_dump_json(indent=2, ensure_ascii=False),
-        encoding="utf-8",
-    )
-    if state.slide_deck:
-        (out_dir / "slides.json").write_text(
-            state.slide_deck.model_dump_json(indent=2, ensure_ascii=False),
-            encoding="utf-8",
-        )
+    save_run_state(state, out_dir)
+    return state
 
+
+async def run_ppt_review(*, client: LLMClient, state: DecisionState) -> DecisionState:
+    if not state.decision or not state.slide_deck:
+        raise ValueError("review requires decision and slide_deck")
+    sys08 = load_prompt("08_ppt_reviewer.md")
+    user08 = (
+        f"【decision】\n{state.decision.model_dump_json()}\n\n"
+        f"【slides】\n{state.slide_deck.model_dump_json()}\n"
+    )
+    raw08 = await client.complete(system=sys08, user=user08, model=MODELS.standard, step="08_review")
+    state.ppt_review = PptReviewReport.model_validate(extract_json(raw08))
+    return state
+
+
+async def run_reconcile(
+    *,
+    client: LLMClient,
+    state: DecisionState,
+    revised_slides_text: str,
+) -> DecisionState:
+    if not state.decision:
+        raise ValueError("reconcile requires decision")
+    sys09 = load_prompt("09_reconciler.md")
+    user09 = (
+        f"【decision】\n{state.decision.model_dump_json()}\n\n"
+        f"【evidences】\n{json.dumps([e.model_dump() for e in state.evidences], ensure_ascii=False)}\n\n"
+        f"【修正後スライド文言】\n{revised_slides_text[:50_000]}\n"
+    )
+    raw09 = await client.complete(system=sys09, user=user09, model=MODELS.standard, step="09_reconcile")
+    state.reconcile_report = ReconcileReport.model_validate(extract_json(raw09))
     return state
 
 
@@ -150,10 +203,39 @@ def write_packet(state: DecisionState, packet_dir: Path) -> None:
             state.decision.model_dump_json(indent=2, ensure_ascii=False),
             encoding="utf-8",
         )
-    handoff = """# HANDOFF — 会社エージェントで続ける
+    if state.ppt_review:
+        (packet_dir / "ppt_review.json").write_text(
+            state.ppt_review.model_dump_json(indent=2, ensure_ascii=False),
+            encoding="utf-8",
+        )
+    if state.reconcile_report:
+        (packet_dir / "reconcile.json").write_text(
+            state.reconcile_report.model_dump_json(indent=2, ensure_ascii=False),
+            encoding="utf-8",
+        )
 
-1. 社内資料を追加し、01 根拠書記で evidences を更新
-2. 02–04 を再実行、または drafts.json をレビュー
-3. 06 ジャッジ → 社内PPTテンプレを添付して 07
+    debate_note = f"{len(state.debate_rounds)}ラウンド" if state.debate_rounds else "未実施"
+    handoff = f"""# HANDOFF — 会社エージェント（KG-01/09〜09/09）で続ける
+
+## このパケット
+- run_id: `{state.run_id}`
+- 討論: {debate_note}
+- バージョン: {state.packet_version}
+
+## 標準手順
+1. **KG-01** … 社内資料を足し evidences.json を更新
+2. **KG-02/03/04** … 独立合議（別チャット・並列）
+3. **KG-05** … 討論（最大2R。packet の debate を参照可）
+4. **KG-06** … decision.json を確定
+5. **KG-07** … 社内PPTテンプレを添付しスライド化
+6. **KG-08**（任意）… 会議前レビュー → `ppt_review.json` 相当
+7. **KG-09**（任意）… 会議後の修正スライドを整合検証
+
+## 自宅CLIで済ませたステップ
+- 01〜07 を `output/{state.run_id}/` に出力済み
+- 会社では **02以降の差し替え** または **社内資料での01から再実行** を選択
+
+## 雛形
+`user_templates/handoff_user_message.md` をコピーし、各 JSON を貼り付けて送信。
 """
     (packet_dir / "HANDOFF.md").write_text(handoff, encoding="utf-8")

@@ -14,4 +14,7 @@
 ## 下書き作成 URL
 
 - 新規: https://note.com/notes/new  
-- Cursor 内蔵ブラウザは **別セッション** のため、下書き自動保存にはそのタブでのログインが必要
+- **KonkyoGogi 下書き（2025-12-20）:** https://editor.note.com/notes/n8b259b85865c/edit/  
+- Cursor 内蔵ブラウザは **別セッション** のため、Chrome 等でログイン済みの場合は上記 URL を開く  
+- 下書き自動投入（2025-12-20）: Chrome + AppleScript（クリック座標 + ⌘V）  
+- 本文ソース: `docs/note/note-draft.md`

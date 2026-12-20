@@ -125,6 +125,32 @@ class SlideDeck(BaseModel):
         return self
 
 
+Severity = Literal["ok", "warn", "error"]
+
+
+class SlideReview(BaseModel):
+    slide_num: int = Field(ge=1, le=6)
+    severity: Severity
+    comment: str
+
+
+class PptReviewReport(BaseModel):
+    reviews: list[SlideReview]
+
+
+ReconcileKind = Literal["contradiction", "missing_evidence", "wording"]
+
+
+class ReconcileIssue(BaseModel):
+    kind: ReconcileKind
+    slide_num: int = Field(ge=0, le=6)
+    detail: str
+
+
+class ReconcileReport(BaseModel):
+    issues: list[ReconcileIssue]
+
+
 class Meta(BaseModel):
     models: dict[str, str] = Field(default_factory=dict)
     llm_calls: int = 0
@@ -141,8 +167,10 @@ class DecisionState(BaseModel):
     debate_rounds: list[DebateRound] = Field(default_factory=list)
     decision: Decision | None = None
     slide_deck: SlideDeck | None = None
+    ppt_review: PptReviewReport | None = None
+    reconcile_report: ReconcileReport | None = None
     meta: Meta = Field(default_factory=Meta)
-    packet_version: str = "1.0"
+    packet_version: str = "1.1"
 
     @model_validator(mode="after")
     def debate_max_two(self) -> DecisionState:
