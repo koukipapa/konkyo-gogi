@@ -35,7 +35,46 @@ def sync_gemini_prompts() -> None:
     for src_name, dst_name in mapping.items():
         body = (PROMPTS_DIR / src_name).read_text(encoding="utf-8")
         (agents / dst_name).write_text(header + body, encoding="utf-8")
+    export_prompt_bundle()
     print(f"Synced {len(mapping)} prompts to {agents}")
+
+
+def export_prompt_bundle() -> Path:
+    """メール・情シス依頼用: 9体分のシステムプロンプトを1ファイルに結合。"""
+    agents = GEMINI_DIR / "agents"
+    bundle_specs: list[tuple[str, str, str, str]] = [
+        ("01", "KG-01/09｜根拠書記", "A_evidence_system.txt", "資料から evidences JSON"),
+        ("02", "KG-02/09｜合議・推進", "B1_proponent_system.txt", "独立ドラフト（他案を見ない）"),
+        ("03", "KG-03/09｜合議・顧客", "B2_customer_system.txt", "独立ドラフト（他案を見ない）"),
+        ("04", "KG-04/09｜合議・リスク", "B3_risk_system.txt", "独立ドラフト（他案を見ない）"),
+        ("05", "KG-05/09｜討論", "C_debate_system.txt", "凍結ドラフトをレビュー（視点ごとに実行）"),
+        ("06", "KG-06/09｜最終判断", "C_judge_system.txt", "decision JSON"),
+        ("07", "KG-07/09｜スライド化", "D_slides_system.txt", "6枚スライド JSON"),
+        ("08", "KG-08/09｜プレゼン審査", "D_reviewer_system.txt", "会議前の任意レビュー"),
+        ("09", "KG-09/09｜整合検証", "D_reconciler_system.txt", "会議後の微修正PPT照合"),
+    ]
+    out = GEMINI_DIR / "ALL_AGENTS_SYSTEM_PROMPTS_BUNDLE.txt"
+    parts: list[str] = [
+        "根拠合議 KonkyoGogi — Gemini Enterprise 用システムプロンプト一括",
+        "各セクションを対応するエージェントの「システム指示」に1本ずつ貼り付けてください。",
+        "命名一覧: gemini-enterprise/AGENT_NAMING.md",
+        "",
+        "標準順序: 01 → 02,03,04（別チャット・並列）→ 05 → 06 → 07 （08,09は任意）",
+        "",
+    ]
+    for num, display, filename, note in bundle_specs:
+        path = agents / filename
+        body = path.read_text(encoding="utf-8") if path.exists() else "(未生成: sync-gemini を実行)"
+        parts.append("=" * 72)
+        parts.append(f"### {num} / 09  エージェント表示名: {display}")
+        parts.append(f"### ファイル: agents/{filename}")
+        parts.append(f"### 用途: {note}")
+        parts.append("=" * 72)
+        parts.append(body.strip())
+        parts.append("")
+    out.write_text("\n".join(parts), encoding="utf-8")
+    print(f"Wrote bundle: {out}")
+    return out
 
 
 async def _run(args: argparse.Namespace) -> None:
