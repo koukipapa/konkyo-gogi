@@ -35,7 +35,8 @@ konkyo-gogi run --provider vertex
 
 - [業務要件定義](docs/BRD.md)
 - [システム要件定義](docs/SRS.md)
-- [note下書き](docs/note/article-draft.md)
+- [note下書き](docs/note/note-draft.md)
+- [note投稿パッケージ](docs/note/NOTE_ARTICLE_PUBLISH.md)
 - [UAT](docs/note/uat/UAT.md)
 
 ## 入力
