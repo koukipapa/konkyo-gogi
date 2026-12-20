@@ -3,110 +3,273 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>根拠合議 KonkyoGogi — ローカル</title>
+  <title>根拠合議 KonkyoGogi</title>
   <style>
-    :root { font-family: system-ui, sans-serif; color: #1a1a1a; background: #f6f4ef; }
-    body { max-width: 720px; margin: 2rem auto; padding: 0 1rem; }
-    h1 { font-size: 1.35rem; }
-    .card { background: #fff; border-radius: 12px; padding: 1.25rem; margin: 1rem 0; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
-    button { background: #1a1a1a; color: #fff; border: none; border-radius: 8px; padding: .65rem 1.1rem; margin: .25rem .35rem .25rem 0; cursor: pointer; font-size: 1rem; }
-    button:disabled { opacity: .45; cursor: not-allowed; }
-    button.secondary { background: #555; }
-    #status { font-weight: 600; }
-    .err { color: #b00020; }
-  table { width: 100%; border-collapse: collapse; font-size: .9rem; }
-    td, th { text-align: left; padding: .4rem; border-bottom: 1px solid #eee; }
+    :root { font-family: system-ui, sans-serif; color: #1a1a1a; background: #f0ede6; }
+    body { max-width: 900px; margin: 1.5rem auto; padding: 0 1rem 3rem; }
+    h1 { font-size: 1.4rem; margin-bottom: .25rem; }
+    .sub { color: #555; font-size: .9rem; margin-bottom: 1rem; }
+    .card { background: #fff; border-radius: 12px; padding: 1.2rem; margin: 1rem 0; box-shadow: 0 1px 4px rgba(0,0,0,.07); }
+    h2 { font-size: 1.05rem; margin: 0 0 .75rem; }
+    label { display: block; font-size: .85rem; margin: .6rem 0 .2rem; color: #333; }
+    input[type=text], textarea, select { width: 100%; box-sizing: border-box; padding: .5rem; border: 1px solid #ccc; border-radius: 6px; font-size: .95rem; }
+    textarea { min-height: 5rem; font-family: inherit; }
+    button { background: #1a1a1a; color: #fff; border: none; border-radius: 8px; padding: .55rem 1rem; margin: .35rem .4rem .35rem 0; cursor: pointer; font-size: .92rem; }
+    button:disabled { opacity: .4; cursor: not-allowed; }
+    button.secondary { background: #666; }
+    button.outline { background: #fff; color: #1a1a1a; border: 1px solid #999; }
+    .steps { display: flex; flex-wrap: wrap; gap: .35rem; font-size: .78rem; margin-bottom: .75rem; }
+    .steps span { padding: .25rem .5rem; border-radius: 6px; background: #eee; }
+    .steps span.on { background: #1a1a1a; color: #fff; }
+    #status { font-weight: 600; min-height: 1.2rem; }
+    .err { color: #b00020; font-size: .9rem; }
+    pre { background: #f8f8f8; padding: .75rem; overflow: auto; max-height: 280px; font-size: .8rem; border-radius: 8px; white-space: pre-wrap; }
+    table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+    td, th { text-align: left; padding: .35rem; border-bottom: 1px solid #eee; }
     a { color: #1565c0; }
-    label { display: block; margin: .5rem 0 .2rem; font-size: .9rem; }
-    select { padding: .4rem; }
+    .hint { font-size: .82rem; color: #666; margin: .35rem 0; }
   </style>
 </head>
 <body>
   <h1>根拠合議 KonkyoGogi</h1>
-  <p>個人専用・<strong>127.0.0.1 のみ</strong>。タブを閉じてもサーバーは動き続けます。</p>
+  <p class="sub">個人専用・127.0.0.1 ｜ <strong>入力 → 凍結 → 討論 → 手修正再討論 → 完成 → 監査</strong></p>
+
+  <div class="steps" id="stepBar">
+    <span data-p="input" class="on">① 入力</span>
+    <span data-p="frozen">② 凍結企画案</span>
+    <span data-p="debated">③ 討論結果</span>
+    <span data-p="slides_done">④ 草案</span>
+    <span data-p="audited">⑤ 監査・完成</span>
+  </div>
 
   <div class="card">
-    <p id="status">読み込み中…</p>
+    <h2>① 企画の入力</h2>
+    <p class="hint">問い・制約・箇条書き骨子を書き、資料（PDF/MD/TXT/CSV）を添付して「入力を保存」。</p>
+    <label>問い（1文）</label>
+    <input type="text" id="question" />
+    <label>制約（1行1項目）</label>
+    <textarea id="constraints" rows="2"></textarea>
+    <label>期限</label>
+    <input type="text" id="deadline" />
+    <label>企画の箇条書き（骨子）</label>
+    <textarea id="outline" rows="6" placeholder="- 課題&#10;- 案&#10;- 想定顧客"></textarea>
+    <label>添付資料</label>
+    <input type="file" id="files" multiple accept=".pdf,.md,.txt,.csv" />
+    <p class="hint" id="savedFiles"></p>
     <label>プロバイダ</label>
-    <select id="provider">
-      <option value="mock" selected>mock（API不要）</option>
-      <option value="vertex">vertex（GCP）</option>
-    </select>
-    <label><input type="checkbox" id="review" /> 08 プレゼン審査まで</label>
-    <div style="margin-top: .75rem;">
-      <button id="runBtn">合議を実行</button>
-      <button class="secondary" id="refreshBtn">履歴更新</button>
+    <select id="provider"><option value="mock">mock（API不要）</option><option value="vertex">vertex</option></select>
+    <div style="margin-top:.75rem">
+      <button type="button" id="saveInputBtn">入力を保存</button>
+      <button type="button" id="prepareBtn">②へ：企画案を生成して凍結</button>
     </div>
-    <p id="err" class="err"></p>
   </div>
 
   <div class="card">
-    <h2 style="font-size:1rem;margin:0 0 .75rem;">実行履歴</h2>
-    <table>
-      <thead><tr><th>run</th><th>verdict</th><th>PPTX</th></tr></thead>
-      <tbody id="runs"></tbody>
-    </table>
+    <h2>進行状況・操作</h2>
+    <p id="status">—</p>
+    <p id="err" class="err"></p>
+    <label>対象 run</label>
+    <select id="runSelect"></select>
+    <div style="margin-top:.5rem">
+      <button type="button" id="debateBtn" class="secondary">③ 凍結案で討論</button>
+      <button type="button" id="finalizeBtn" class="secondary">④ スライド草案</button>
+      <button type="button" id="auditBtn">⑤ 監査して完成PPTX</button>
+      <button type="button" id="refreshBtn" class="outline">更新</button>
+    </div>
   </div>
 
-  <script>
-    const statusEl = document.getElementById('status');
-    const errEl = document.getElementById('err');
-    const runBtn = document.getElementById('runBtn');
+  <div class="card">
+    <h2>② 凍結された企画案（03視点）</h2>
+    <p class="hint">討論の前にここで内容を確認。手修正する場合は JSON を編集して「再討論」。</p>
+    <pre id="frozenView">（まだありません）</pre>
+    <button type="button" id="copyFrozenBtn" class="outline">凍結JSONをコピー</button>
+  </div>
 
-    async function pollStatus() {
-      const r = await fetch('/api/status');
-      const j = await r.json();
-      statusEl.textContent = j.message || j.status;
-      if (j.error) errEl.textContent = j.error;
-      runBtn.disabled = j.status === 'running';
-      if (j.status === 'running') setTimeout(pollStatus, 800);
-      else if (j.status === 'done') loadRuns();
-    }
+  <div class="card">
+    <h2>③ 討論・判断の結果</h2>
+    <p class="hint">エージェント間の指摘と verdict。`debate_summary.md` 相当。</p>
+    <pre id="debateView">（まだありません）</pre>
+    <label>手修正した凍結ドラフト JSON（貼り付け）</label>
+    <textarea id="amendedJson" rows="6" placeholder='[{"role":"proponent", ...}]'></textarea>
+    <button type="button" id="rediscussBtn" class="secondary">手修正を反映して再討論</button>
+  </div>
 
-    async function loadRuns() {
-      const r = await fetch('/api/runs');
-      const j = await r.json();
-      const tb = document.getElementById('runs');
-      tb.innerHTML = '';
-      for (const row of j.runs) {
-        const tr = document.createElement('tr');
-        const pptx = row.has_pptx
-          ? `<a href="/files/${row.run_id}/proposal.pptx">DL</a>`
-          : '—';
-        tr.innerHTML = `<td><code>${row.run_id}</code></td><td>${row.verdict || '—'}</td><td>${pptx}</td>`;
-        tb.appendChild(tr);
-      }
-    }
+  <div class="card">
+    <h2>⑤ 監査・成果物</h2>
+    <pre id="auditView">（まだありません）</pre>
+    <p id="dlLinks"></p>
+  </div>
 
-    runBtn.onclick = async () => {
-      errEl.textContent = '';
-      runBtn.disabled = true;
-      statusEl.textContent = '開始…';
-      const body = {
-        provider: document.getElementById('provider').value,
-        debate_rounds: 2,
-        with_review: document.getElementById('review').checked,
-      };
-      try {
-        const r = await fetch('/api/run', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(body),
-        });
-        const j = await r.json();
-        if (!r.ok) throw new Error(j.detail || r.statusText);
-        statusEl.textContent = '完了: ' + j.run_id;
-        await loadRuns();
-      } catch (e) {
-        errEl.textContent = String(e.message || e);
-        statusEl.textContent = 'エラー';
-      }
-      pollStatus();
-    };
+  <div class="card">
+    <h2>実行履歴</h2>
+    <table><thead><tr><th>run</th><th>phase</th><th>verdict</th><th>PPTX</th></tr></thead>
+    <tbody id="runs"></tbody></table>
+  </div>
 
-    document.getElementById('refreshBtn').onclick = loadRuns;
-    pollStatus();
-    loadRuns();
-  </script>
+<script>
+const $ = (id) => document.getElementById(id);
+let currentRun = null;
+let frozenJson = '[]';
+
+function provider() { return $('provider').value; }
+function body() { return { provider: provider(), debate_rounds: 2 }; }
+
+function setStep(phase) {
+  document.querySelectorAll('.steps span').forEach(s => {
+    s.classList.toggle('on', phase && s.dataset.p === phase);
+  });
+}
+
+async function loadInput() {
+  const r = await fetch('/api/input');
+  const j = await r.json();
+  const t = j.theme || {};
+  $('question').value = t.question || '';
+  $('constraints').value = (t.constraints || []).join('\n');
+  $('deadline').value = t.decision_deadline || '';
+  $('outline').value = t.outline || '';
+  $('savedFiles').textContent = j.source_files?.length
+    ? '保存済み資料: ' + j.source_files.join(', ') : '保存済み資料: なし';
+}
+
+async function loadRuns() {
+  const r = await fetch('/api/runs');
+  const j = await r.json();
+  const sel = $('runSelect');
+  const tb = $('runs');
+  sel.innerHTML = '';
+  tb.innerHTML = '';
+  for (const row of j.runs) {
+    const opt = document.createElement('option');
+    opt.value = row.run_id;
+    opt.textContent = row.run_id + ' (' + (row.workflow_phase || '?') + ')';
+    sel.appendChild(opt);
+    const tr = document.createElement('tr');
+    const pptx = row.has_pptx ? `<a href="/files/${row.run_id}/proposal.pptx">DL</a>` : '—';
+    tr.innerHTML = `<td><code>${row.run_id}</code></td><td>${row.workflow_phase||'—'}</td><td>${row.verdict||'—'}</td><td>${pptx}</td>`;
+    tb.appendChild(tr);
+  }
+  if (j.runs.length && !currentRun) {
+    currentRun = j.runs[0].run_id;
+    sel.value = currentRun;
+  } else if (currentRun) sel.value = currentRun;
+}
+
+async function loadDetail() {
+  const rid = $('runSelect').value;
+  if (!rid) return;
+  currentRun = rid;
+  const r = await fetch('/api/runs/' + rid);
+  if (!r.ok) return;
+  const d = await r.json();
+  setStep(d.workflow_phase === 'new' ? 'input' : d.workflow_phase);
+  frozenJson = JSON.stringify(d.frozen_drafts || [], null, 2);
+  $('frozenView').textContent = frozenJson;
+  let debate = '';
+  if (d.debate_summary_md) debate = d.debate_summary_md;
+  else if (d.debate_rounds?.length) debate = JSON.stringify(d.debate_rounds, null, 2);
+  if (d.decision) debate += '\n\n--- decision ---\n' + JSON.stringify(d.decision, null, 2);
+  $('debateView').textContent = debate || '（まだありません）';
+  $('auditView').textContent = d.ppt_review
+    ? JSON.stringify(d.ppt_review, null, 2) : '（監査前）';
+  const dl = $('dlLinks');
+  dl.innerHTML = '';
+  if (d.has_pptx) {
+    dl.innerHTML += `<a href="/files/${rid}/proposal.pptx">proposal.pptx</a> · `;
+  }
+  dl.innerHTML += `<a href="/files/${rid}/debate_summary.md">debate_summary.md</a> · <a href="/files/${rid}/decision.json">decision.json</a>`;
+}
+
+async function pollStatus() {
+  const r = await fetch('/api/status');
+  const j = await r.json();
+  $('status').textContent = j.message || j.status;
+  if (j.error) $('err').textContent = j.error;
+  const busy = j.status === 'running';
+  ['prepareBtn','debateBtn','finalizeBtn','auditBtn','rediscussBtn'].forEach(id => $(id).disabled = busy);
+  if (busy) setTimeout(pollStatus, 600);
+  else { await loadRuns(); await loadDetail(); }
+}
+
+$('saveInputBtn').onclick = async () => {
+  $('err').textContent = '';
+  const fd = new FormData();
+  fd.append('question', $('question').value);
+  fd.append('constraints', $('constraints').value);
+  fd.append('deadline', $('deadline').value);
+  fd.append('outline', $('outline').value);
+  for (const f of $('files').files) fd.append('files', f);
+  const r = await fetch('/api/input', { method: 'POST', body: fd });
+  if (!r.ok) { $('err').textContent = await r.text(); return; }
+  $('status').textContent = '入力を保存しました';
+  loadInput();
+};
+
+$('prepareBtn').onclick = async () => {
+  $('err').textContent = '';
+  const r = await fetch('/api/workflow/prepare', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body()),
+  });
+  const j = await r.json();
+  if (!r.ok) { $('err').textContent = j.detail || r.statusText; return; }
+  currentRun = j.run_id;
+  pollStatus();
+};
+
+$('debateBtn').onclick = async () => {
+  const rid = $('runSelect').value;
+  if (!rid) return;
+  const r = await fetch(`/api/workflow/${rid}/debate`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body()),
+  });
+  if (!r.ok) $('err').textContent = (await r.json()).detail;
+  pollStatus();
+};
+
+$('rediscussBtn').onclick = async () => {
+  const rid = $('runSelect').value;
+  if (!rid) return;
+  $('err').textContent = '';
+  const payload = { ...body(), amended_json: $('amendedJson').value || frozenJson };
+  const r = await fetch(`/api/workflow/${rid}/rediscuss`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!r.ok) $('err').textContent = (await r.json()).detail;
+  pollStatus();
+};
+
+$('finalizeBtn').onclick = async () => {
+  const rid = $('runSelect').value;
+  if (!rid) return;
+  const r = await fetch(`/api/workflow/${rid}/finalize`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body()),
+  });
+  if (!r.ok) $('err').textContent = (await r.json()).detail;
+  pollStatus();
+};
+
+$('auditBtn').onclick = async () => {
+  const rid = $('runSelect').value;
+  if (!rid) return;
+  const r = await fetch(`/api/workflow/${rid}/audit`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body()),
+  });
+  if (!r.ok) $('err').textContent = (await r.json()).detail;
+  pollStatus();
+};
+
+$('copyFrozenBtn').onclick = () => navigator.clipboard.writeText(frozenJson);
+$('refreshBtn').onclick = async () => { await loadRuns(); await loadDetail(); };
+$('runSelect').onchange = loadDetail;
+
+loadInput();
+loadRuns().then(loadDetail);
+setInterval(pollStatus, 2000);
+</script>
 </body>
 </html>

@@ -170,7 +170,11 @@ class DecisionState(BaseModel):
     ppt_review: PptReviewReport | None = None
     reconcile_report: ReconcileReport | None = None
     meta: Meta = Field(default_factory=Meta)
-    packet_version: str = "1.1"
+    packet_version: str = "1.2"
+    workflow_phase: str = Field(
+        default="new",
+        description="new → frozen → debated → slides_done → audited",
+    )
 
     @model_validator(mode="after")
     def debate_max_two(self) -> DecisionState:

@@ -99,6 +99,7 @@ async def run_pipeline(
         draft("04_risk_auditor.md", MODELS.deep, "04_risk"),
     )
     state.independent_drafts = list(drafts)
+    state.workflow_phase = "frozen"
     drafts_json = json.dumps([d.model_dump() for d in state.independent_drafts], ensure_ascii=False)
 
     debate_list: list[DebateRound] = []
@@ -128,6 +129,7 @@ async def run_pipeline(
     )
     raw06 = await client.complete(system=sys06, user=user06, model=MODELS.deep, step="06_judge")
     state.decision = Decision.model_validate(extract_json(raw06))
+    state.workflow_phase = "debated"
 
     sys07 = load_prompt("07_slide_mapper.md")
     user07 = f"【decision】\n{json.dumps(state.decision.model_dump(), ensure_ascii=False)}"
@@ -137,6 +139,9 @@ async def run_pipeline(
 
     if with_review:
         state = await run_ppt_review(client=client, state=state)
+        state.workflow_phase = "audited"
+    else:
+        state.workflow_phase = "slides_done"
 
     state.meta.llm_calls = client.usage.calls
     state.meta.estimated_cost_usd = round(client.usage.estimated_cost_usd, 6)

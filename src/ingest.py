@@ -64,6 +64,22 @@ def read_sources(sources_dir: Path) -> str:
     return "\n\n".join(chunks)
 
 
+def theme_to_md(theme: Theme) -> str:
+    lines = [
+        "## 問い",
+        theme.question,
+        "",
+        "## 制約",
+    ]
+    for c in theme.constraints:
+        lines.append(f"- {c}")
+    lines.extend(["", "## 期限", theme.decision_deadline or "", "", "## 骨子"])
+    if theme.outline:
+        for line in theme.outline.splitlines():
+            lines.append(line if line.strip().startswith("-") else f"- {line.strip()}")
+    return "\n".join(lines).strip() + "\n"
+
+
 def split_theme_inline(text: str) -> Theme:
     """Fallback when only outline text is provided."""
     return Theme(question=text[:120], constraints=[], decision_deadline="", outline=text)
